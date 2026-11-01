@@ -1,5 +1,4 @@
-# nginx proxy address - http://172.17.0.1:59009
-
+# nginx proxy address - http://172.17.0.1:64219
 name: kanban
 x-logging: &default-logging
   options:
@@ -11,51 +10,33 @@ services:
   app:
     image: kanboard/kanboard:latest
     container_name: kanban-app
+    domainname: ${BASE_DOMAIN_NAME:-example.com}
     hostname: ${BASE_HOST_NAME:-$HOSTNAME}
     restart: always
     pull_policy: always
     logging: *default-logging
     environment:
       TZ: ${TZ:-America/New_York}
-      DATABASE_URL: mysql://${DB_USER_NAME:-kanboard}:${DB_USER_PASS:-changeme_db_password}@kanban-db/${DB_CREATE_DATABASE_NAME:-kanboard}
+      DATABASE_URL: mysql://${DB_USER_NAME:-kanboard}:${DB_USER_PASS:-changeme_db_password}@db/${DB_CREATE_DATABASE_NAME:-kanboard}
       CONTAINER_NAME: kanban-app
       HOSTNAME: ${BASE_HOST_NAME:-$HOSTNAME}
-    ports:
-      - '172.17.0.1:59009:80'
     volumes:
-      - './volumes/data/kanban:/var/www/app/data'
-      - './volumes/data/kanban/plugins:/var/www/app/plugins'
+      - './volumes/data/kanban:/var/www/app/data:z'
+      - './volumes/data/kanban/plugins:/var/www/app/plugins:z'
     depends_on:
       db:
-        condition: 'service_healthy'
+        condition: service_healthy
+    ports:
+      - '172.17.0.1:64219:80'
     networks:
       - kanban
-      - proxy
-      - cloudflare
-    labels:
-      - 'traefik.enable=true'
-      - 'cloudflare.enable=true'
-      - 'traefik.docker.network=proxy'
-      - 'cloudflare.service=http://kanban-app:80'
-      - 'cloudflare.hostname=kanban.${CLOUDFLARE_ZONE_NAME:-}'
-      - 'traefik.http.routers.kanban-app.entrypoints=http'
-      - 'traefik.http.routers.kanban-app-secure.tls=true'
-      - 'traefik.http.routers.kanban-app.rule=Host($(${BASE_HOST_NAME:-$HOSTNAME}))'
-      - 'traefik.http.middlewares.kanban-app-https-redirect.redirectscheme.scheme=https'
-      - 'traefik.http.routers.kanban-app.middlewares=kanban-app-https-redirect'
-      - 'traefik.http.routers.kanban-app-secure.entrypoints=https'
-      - 'traefik.http.routers.kanban-app-secure.rule=Host($(${BASE_HOST_NAME:-$HOSTNAME}))'
-      - 'traefik.http.routers.kanban-app-secure.tls.certresolver=cloudflare'
-      - 'traefik.http.routers.kanban-app-secure.service=kanban-app'
-      - 'traefik.http.services.kanban-app.loadbalancer.server.port=80'
-
   db:
     image: mariadb:latest
     container_name: kanban-db
+    domainname: ${BASE_DOMAIN_NAME:-example.com}
     hostname: kanban-db
     restart: always
     pull_policy: always
-    command: --default-authentication-plugin=mysql_native_password
     logging: *default-logging
     environment:
       TZ: ${TZ:-America/New_York}
@@ -65,21 +46,13 @@ services:
       MYSQL_ROOT_PASSWORD: ${DB_ADMIN_PASS:-changeme_admin_password}
       CONTAINER_NAME: kanban-db
     volumes:
-      - './volumes/data/db/mariadb/kanban:/var/lib/mysql'
+      - './volumes/db/mariadb/kanban:/var/lib/mysql:z'
     healthcheck:
-      test:
-        [
-          'CMD',
-          'healthcheck.sh',
-          '--su-mysql',
-          '--connect',
-          '--innodb_initialized',
-        ]
-      start_period: 1m
-      start_interval: 10s
-      interval: 1m
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+      interval: 10s
       timeout: 5s
-      retries: 3
+      retries: 5
+      start_period: 30s
     networks:
       - kanban
 
@@ -87,7 +60,3 @@ networks:
   kanban:
     name: kanban
     external: false
-  proxy:
-    external: true
-  cloudflare:
-    external: true
