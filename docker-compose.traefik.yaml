@@ -19,6 +19,12 @@ services:
       DATABASE_URL: mysql://${DB_USER_NAME:-kanboard}:${DB_USER_PASS:-changeme_db_password}@db/${DB_CREATE_DATABASE_NAME:-kanboard}
       CONTAINER_NAME: kanban-app
       HOSTNAME: ${BASE_HOST_NAME:-$HOSTNAME}
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -f http://localhost/healthcheck.php || exit 1']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
     volumes:
       - './volumes/data/kanban:/var/www/app/data:z'
       - './volumes/data/kanban/plugins:/var/www/app/plugins:z'
